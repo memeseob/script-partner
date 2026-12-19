@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const logic = html.match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
 const readers = readFileSync(new URL('./readers.js', import.meta.url), 'utf8');
-const { parseScript, spokenText, pickVoice, hwpParagraph, pdfLines, readDocument } = new Function(
-  logic + readers + '; return { parseScript, spokenText, pickVoice, hwpParagraph, pdfLines, readDocument };')();
+const { parseScript, spokenText, turnDetector, pickVoice, hwpParagraph, pdfLines, readDocument } = new Function(
+  logic + readers + '; return { parseScript, spokenText, turnDetector, pickVoice, hwpParagraph, pdfLines, readDocument };')();
 
 const line = (label, text, ...names) => ({ type: 'line', label, names: names.length ? names : [label], text });
 const note = text => ({ type: 'note', text });
@@ -47,6 +47,21 @@ assert.equal(spokenText('(손 씻으며) 돌려줘!'), '돌려줘!');
 assert.equal(spokenText('와 (먹는) 대박'), '와 대박');
 assert.equal(spokenText('ㅎㅎ맛이 어때'), '맛이 어때');
 for (const silent of ['....', '?', '(쳐다보는)', '..... (보는)', 'ㅋㅋ']) assert.equal(spokenText(silent), '');
+
+// [소리 크기, 길이(ms)]를 50ms씩 들려주고 '끝'이 나온 시각을 돌려준다.
+const endOfSpeech = (...sounds) => {
+  const hear = turnDetector(1500, []);
+  let at = 0;
+  for (const [level, length] of sounds) {
+    for (let t = 0; t < length; t += 50) { at += 50; if (hear(level, 50) === 'done') return at; }
+  }
+  return null;
+};
+assert.equal(endOfSpeech([0.001, 1000], [0.1, 1000], [0.001, 3000]), 3500);
+assert.equal(endOfSpeech([0.001, 10000]), null); // 말하기 전에는 계속 기다린다.
+assert.equal(endOfSpeech([0.001, 500], [0.1, 500], [0.001, 1000], [0.1, 500], [0.001, 3000]), 4000); // 짧게 쉬면 안 넘어간다.
+assert.equal(endOfSpeech([0.001, 500], [0.3, 50], [0.001, 5000]), null); // 툭 소리는 말이 아니다.
+assert.equal(endOfSpeech([0.03, 1000], [0.2, 1000], [0.03, 3000]), 3500); // 시끄러운 곳
 
 const yuna = { name: 'Yuna', voiceURI: 'y' }, minsu = { name: 'Minsu', voiceURI: 'm' };
 assert.deepEqual(pickVoice([yuna, minsu], 'male', ''), { voice: minsu, pitch: 1 });
