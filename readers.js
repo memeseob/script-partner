@@ -44,7 +44,8 @@ function openOle(buffer) {
     return join(parts);
   };
   const fatSectors = numbers(new Uint8Array(buffer, 76, 436));
-  for (let n = view.getUint32(68, true); n < 0xfffffffa;) {
+  for (let n = view.getUint32(68, true), seen = 0; n < 0xfffffffa; seen++) {
+    if (seen > buffer.byteLength / size) throw new Error('broken ole chain');
     const more = numbers(sector(n));
     n = more.pop();
     fatSectors.push(...more);

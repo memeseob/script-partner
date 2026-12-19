@@ -36,6 +36,13 @@ assert.equal(await readDocument(bytes(0xc3, 0xb6, 0xbc, 0xf6)), '철수'); // �
 await assert.rejects(readDocument(bytes(1, 0, 2, 0)), /읽을 수 없는/);
 await assert.rejects(readDocument(bytes(32)), /글자가 없어요/);
 
+// 목록이 자기 자신을 가리키는 깨진 파일에서 멈추지 않아야 한다.
+const broken = new DataView(new ArrayBuffer(1024));
+broken.setUint32(0, 0xe011cfd0, true);
+broken.setUint16(30, 9, true);
+broken.setUint32(68, 0, true);
+await assert.rejects(readDocument(broken.buffer), /broken ole chain/);
+
 assert.equal(spokenText('(손 씻으며) 돌려줘!'), '돌려줘!');
 assert.equal(spokenText('와 (먹는) 대박'), '와 대박');
 assert.equal(spokenText('ㅎㅎ맛이 어때'), '맛이 어때');
