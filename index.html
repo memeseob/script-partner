@@ -3,76 +3,165 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f2">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181b">
 <title>대본 상대역</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <style>
 :root { color-scheme: light dark; --bg: light-dark(#f6f5f2, #17181b); --card: light-dark(#fff, #232529);
   --text: light-dark(#1d1e20, #efeeea); --dim: light-dark(#65676c, #a3a6ad); --line: light-dark(#d9d7d1, #3b3e44);
-  --me: light-dark(#b8401c, #ff9a76); --accent: light-dark(#1d1e20, #efeeea); --on-accent: light-dark(#fff, #17181b); }
+  --me: light-dark(#b8401c, #ff9a76); --on-me: light-dark(#fff, #2a1209); --me-soft: light-dark(#f9e6de, #37251f);
+  --accent: light-dark(#1d1e20, #efeeea); --on-accent: light-dark(#fff, #17181b); accent-color: var(--me); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0 auto; max-width: 640px; padding: 20px 16px; background: var(--bg); color: var(--text);
-  font: 17px/1.55 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-h1 { font-size: 24px; margin: 0 0 16px; }
-h2 { font-size: 17px; margin: 28px 0 8px; }
-textarea { width: 100%; height: 180px; padding: 12px; }
-button, select, textarea { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-button, select { min-height: 48px; padding: 8px 14px; }
-select { max-width: 100%; }
+::selection { background: var(--me); color: var(--on-me); }
 :focus-visible { outline: 3px solid var(--me); outline-offset: 2px; }
-.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
-#start { width: 100%; margin-top: 28px; }
-.check { display: flex; gap: 10px; align-items: center; min-height: 48px; }
-.check input { width: 24px; height: 24px; flex: none; accent-color: var(--me); }
-input[type=file] { font: inherit; max-width: 100%; margin-bottom: 12px; }
-.role { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
-.role b { flex: 1 1 100%; }
-#message { color: var(--me); white-space: pre-wrap; }
-#practice { padding-bottom: 45vh; }
-.line { display: block; width: 100%; text-align: left; background: none; border: 2px solid transparent; padding: 8px 12px; margin: 4px 0; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere; -webkit-text-size-adjust: 100%; }
+main { max-width: 640px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 20px calc(128px + env(safe-area-inset-bottom)); }
+h1 { font-size: 26px; line-height: 1.3; letter-spacing: -0.02em; margin: 0 0 20px; }
+h2 { font-size: 19px; line-height: 1.35; margin: 36px 0 12px; }
+p { margin: 0; }
+svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.small { font-size: 15px; color: var(--dim); }
+
+button, select, textarea, .button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+button, select, .button { min-height: 48px; padding: 8px 16px; touch-action: manipulation; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; cursor: pointer; transition: background-color .15s, transform .15s; }
+button:active, .button:active { transform: scale(.98); }
+select { width: 100%; }
+textarea { display: block; width: 100%; height: 240px; padding: 12px 14px; line-height: 1.6; caret-color: var(--me); }
+.main { width: 100%; min-height: 60px; font-size: 19px; background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.hide, .choices input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hide:focus-visible + .button { outline: 3px solid var(--me); outline-offset: 2px; }
+.bottom { position: fixed; inset: auto 0 0; z-index: 1; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.bottom > * { max-width: 600px; margin-inline: auto; }
+
+/* 첫 화면 */
+#title { font-size: 19px; font-weight: 700; line-height: 1.4; }
+#loaded { margin-bottom: 16px; }
+#open { width: 100%; }
+.empty #open { min-height: 60px; font-size: 19px; background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#formats { margin-top: 8px; text-align: center; }
+details { margin-top: 12px; }
+summary { min-height: 48px; display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-weight: 600; color: var(--dim); }
+summary::-webkit-details-marker { display: none; }
+summary svg { width: 18px; height: 18px; transition: transform .2s; }
+details[open] summary svg { transform: rotate(90deg); }
+.alert { color: var(--me); white-space: pre-wrap; }
+.alert:not(:empty) { margin-top: 12px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.choices legend { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+.choices span { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; min-width: 52px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; transition: background-color .15s; }
+.choices small { font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.choices input:checked + span { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+#me input:checked + span { background: var(--me); color: var(--on-me); border-color: var(--me); }
+.choices input:checked + span small { color: inherit; }
+.choices input:focus-visible + span { outline: 3px solid var(--me); outline-offset: 2px; }
+.choices:disabled { opacity: .45; }
+.role { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.role:first-child { padding-top: 0; }
+.role b { flex: 1 1 64px; }
+.role button { width: 48px; padding: 0; }
+.switch { display: flex; gap: 16px; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; }
+.switch input { appearance: none; position: relative; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: light-dark(#8b8d92, #5b5e65); cursor: pointer; transition: background-color .2s; }
+.switch input::after { content: ''; position: absolute; inset: 3px auto auto 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+.switch input:checked { background: light-dark(#b8401c, #d9653c); }
+.switch input:checked::after { transform: translateX(20px); }
+#wait .choices { flex-wrap: nowrap; }
+#wait label { flex: 1; }
+#wait span { padding: 8px 4px; }
+#waiting { margin: 16px 0 8px; }
+
+/* 연습 화면 */
+#practice { padding-top: 0; padding-bottom: 60vh; }
+#top { position: sticky; top: 0; z-index: 1; margin: 0 -20px 16px; padding: calc(4px + env(safe-area-inset-top)) 20px 0; background: var(--bg); }
+#top > div { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+#exit { background: none; border: 0; padding: 8px 12px 8px 0; }
+#count { font-variant-numeric: tabular-nums; }
+progress { display: block; appearance: none; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--me); transition: width .25s; }
+progress::-moz-progress-bar { background: var(--me); }
+.line { display: block; width: 100%; text-align: left; font-weight: 400; background: none; border: 0; border-radius: 14px; padding: 10px 14px; margin: 2px 0; scroll-margin: 72px 0 220px; }
+.line:active { transform: none; }
 .line b { display: block; font-size: 14px; color: var(--dim); }
 .line.me b { color: var(--me); }
-.line[aria-current] { background: var(--card); border-color: var(--text); font-size: 21px; }
-.line.me[aria-current] { border-color: var(--me); }
+.line.past { color: var(--dim); }
+.line[aria-current] { font-size: 23px; line-height: 1.45; padding: 16px 14px; margin: 10px 0; background: var(--card); }
+.line.me[aria-current] { background: var(--me-soft); }
+.line[aria-current] b { font-size: 15px; margin-bottom: 2px; }
+.stage { color: var(--dim); }
+.line.me[aria-current] .stage { color: var(--text); }
 .line .hint, .line.covered span { display: none; }
-.line.covered .hint { display: inline; color: var(--dim); }
-.dim { color: var(--dim); }
-p.dim { margin: 14px 12px; font-size: 15px; }
-#bar { position: fixed; inset: auto 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
-#bar > div { display: flex; gap: 8px; max-width: 608px; margin: auto; }
-#bar button { flex: 1; }
-#status { justify-content: center; padding-bottom: 8px; }
-#next { min-height: 72px; font-size: 20px; margin-bottom: 8px; }
+.line.covered .hint { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); }
+.line.me[aria-current] .hint { font-size: 19px; color: var(--text); }
+.scene { margin: 28px 14px 10px; font-size: 15px; font-weight: 600; color: var(--dim); }
+.note { margin: 8px 14px; font-size: 15px; color: var(--dim); }
+#now { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 28px; margin-bottom: 10px; }
+#status { font-weight: 600; text-align: center; }
+#meter { flex: none; width: 48px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+#meter i { display: block; height: 100%; border-radius: 4px; background: var(--me); transform-origin: left; transform: scaleX(var(--level, 0)); transition: transform .08s linear; }
+#next { min-height: 68px; }
+#practice.mine #next { background: var(--me); color: var(--on-me); }
+#practice.partner #next { background: var(--card); color: var(--text); border-color: var(--line); }
+.pair { display: flex; gap: 8px; margin-top: 8px; }
+.pair button { flex: 1; padding-inline: 8px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
 </style>
 </head>
 <body>
-<main id="setup">
+<svg hidden>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9a4.5 4.5 0 0 1 0 6M18.8 6.2a8.5 8.5 0 0 1 0 11.6"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 4v6h6M4.6 10A8 8 0 1 1 4 14"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+</svg>
+
+<main id="setup" class="empty">
   <h1>대본 상대역</h1>
-  <label for="file">대본 파일 열기 (한글, PDF, 워드, 텍스트)</label><br>
-  <input type="file" id="file">
-  <label for="script">또는 대본 붙여넣기</label>
-  <textarea id="script" spellcheck="false"></textarea>
-  <p id="message" role="status"></p>
+  <div id="loaded">
+    <p id="title"></p>
+    <p id="summary" class="small"></p>
+  </div>
+  <input type="file" id="file" class="hide">
+  <label for="file" id="open" class="button"><svg><use href="#i-file"/></svg><span id="openText"></span></label>
+  <p id="formats" class="small">한글, PDF, 워드, 텍스트 파일</p>
+  <p id="message" class="alert" role="status"></p>
+  <details id="editor">
+    <summary><svg><use href="#i-right"/></svg><span id="editorText"></span></summary>
+    <textarea id="script" spellcheck="false" aria-labelledby="editorText" placeholder="철수    지금 어디야?&#10;영희    다 왔어!"></textarea>
+  </details>
   <div id="cast" hidden>
-    <h2><label for="me">내 역할</label></h2>
-    <select id="me"></select>
+    <h2>내 역할</h2>
+    <div id="me"></div>
     <h2>상대역 목소리</h2>
     <div id="roles"></div>
+    <p id="voiceMessage" class="alert" role="status"></p>
     <h2>내 차례 넘기기</h2>
-    <label class="check"><input type="checkbox" id="mic"> 내 말이 끝나면 자동으로 넘어가기 (마이크)</label>
-    <label>말이 멈추고 기다리는 시간
-      <select id="wait"><option value="1000">1초</option><option value="1500">1.5초</option><option value="2000">2초</option><option value="3000">3초</option></select>
-    </label>
-    <p class="dim">목소리는 크기만 확인해요. 녹음하거나 보내지 않아요.</p>
-    <button id="start" class="main">연습 시작</button>
+    <label class="switch">내 말이 끝나면 자동으로 넘어가기 <input type="checkbox" id="mic" role="switch"></label>
+    <p class="small">마이크로 목소리 크기만 확인해요. 녹음하거나 보내지 않아요.</p>
+    <p id="waiting">말이 멈추고 기다리는 시간</p>
+    <div id="wait"></div>
+    <div class="bottom"><button id="start" class="main">연습 시작</button></div>
   </div>
 </main>
 <main id="practice" hidden>
-  <button id="exit">대본·역할 바꾸기</button>
+  <div id="top">
+    <div><button id="exit"><svg><use href="#i-left"/></svg>나가기</button><span id="count" class="small"></span></div>
+    <progress id="progress" aria-label="연습 진행" value="0"></progress>
+  </div>
   <div id="lines"></div>
-  <div id="bar">
-    <div id="status" role="status"></div>
-    <div><button id="next" class="main">대사 끝! 다음</button></div>
-    <div><button id="prev">이전</button><button id="again">다시 듣기</button></div>
+  <div class="bottom">
+    <div id="now"><span id="status" role="status"></span><span id="meter" aria-hidden="true" hidden><i></i></span></div>
+    <button id="next" class="main"></button>
+    <div class="pair">
+      <button id="prev"><svg><use href="#i-left"/></svg>이전</button>
+      <button id="again"><svg><use href="#i-again"/></svg>다시 듣기</button>
+    </div>
   </div>
 </main>
 
@@ -153,7 +242,7 @@ function pickVoice(voices, gender, chosenURI) {
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
 const saved = JSON.parse(localStorage.getItem('rehearsal') || '{}');
-const settings = { script: '', me: '', roles: {}, mic: true, wait: 1500, ...saved };
+const settings = { script: '', title: '', me: '', roles: {}, mic: true, wait: 1500, ...saved };
 let items = [], index = -1, turn = 0, timer = 0, speaking = null, wakeLock = null;
 let mic = null, micError = '', listening = 0;
 
@@ -182,11 +271,34 @@ function stop() {
   turn++;
   clearTimeout(timer);
   clearInterval(listening);
+  $('meter').hidden = true;
   synth?.cancel();
 }
 
-function option(select, value, label) {
-  select.add(new Option(label, value));
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'use'));
+  svg.firstChild.setAttribute('href', `#i-${name}`);
+  return svg;
+}
+
+let groups = 0;
+/** 하나만 고르는 버튼 묶음. options는 [값, 이름, 작은 글씨] 목록이다. */
+function choices(legend, options, value, pick) {
+  const set = document.createElement('fieldset');
+  set.className = 'choices';
+  const title = document.createElement('legend');
+  title.textContent = legend;
+  const group = `choice${++groups}`;
+  set.append(title, ...options.map(([key, text, small]) => {
+    const label = document.createElement('label'), input = document.createElement('input'), face = document.createElement('span');
+    Object.assign(input, { type: 'radio', name: group, checked: key === value, onchange: () => pick(key) });
+    face.textContent = text;
+    if (small) face.append(Object.assign(document.createElement('small'), { textContent: small }));
+    label.append(input, face);
+    return label;
+  }));
+  return set;
 }
 
 function renderRole(name) {
@@ -195,44 +307,50 @@ function renderRole(name) {
   row.className = 'role';
   const title = document.createElement('b');
   title.textContent = name;
-  const gender = document.createElement('select');
-  gender.setAttribute('aria-label', `${name} 성별`);
-  option(gender, 'female', '여자');
-  option(gender, 'male', '남자');
-  gender.value = role.gender;
-  gender.onchange = () => { role.gender = gender.value; save(); };
+  const gender = choices(`${name} 성별`, [['female', '여자'], ['male', '남자']], role.gender, v => { role.gender = v; save(); });
   const test = document.createElement('button');
-  test.textContent = '들어보기';
+  test.append(icon('sound'));
+  test.setAttribute('aria-label', `${name} 목소리 들어보기`);
   test.onclick = () => {
     stop();
     const mine = turn;
-    speak(`안녕하세요, ${name}입니다.`, name, error => { if (mine === turn) $('message').textContent = error || ''; });
+    speak(`안녕하세요, ${name}입니다.`, name, error => { if (mine === turn) $('voiceMessage').textContent = error || ''; });
   };
   row.append(title, gender, test);
   const voices = koreanVoices();
   if (voices.length > 1) {
     const voice = document.createElement('select');
     voice.setAttribute('aria-label', `${name} 목소리`);
-    option(voice, '', '목소리 자동');
-    voices.forEach((v, i) => option(voice, v.voiceURI, `${i + 1}. ${v.name}`));
+    voice.add(new Option('목소리 자동', ''));
+    voices.forEach((v, i) => voice.add(new Option(`${i + 1}. ${v.name}`, v.voiceURI)));
     voice.value = voices.some(v => v.voiceURI === role.voice) ? role.voice : '';
     voice.onchange = () => { role.voice = voice.value; save(); };
-    row.insertBefore(voice, test);
+    row.append(voice);
   }
   return row;
 }
 
 function renderSetup() {
   items = parseScript(settings.script);
-  const names = [...new Set(items.filter(i => i.type === 'line').flatMap(i => i.names))];
-  $('cast').hidden = !names.length;
-  $('message').textContent = settings.script.trim() && !names.length
+  const lines = items.filter(i => i.type === 'line');
+  const counts = {};
+  lines.forEach(line => line.names.forEach(n => { counts[n] = (counts[n] || 0) + 1; }));
+  const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  const ready = names.length > 0;
+  $('setup').classList.toggle('empty', !ready);
+  $('cast').hidden = $('loaded').hidden = !ready;
+  $('formats').hidden = ready;
+  $('openText').textContent = ready ? '다른 대본 열기' : '대본 파일 열기';
+  $('editorText').textContent = ready ? '대본 글 보기·고치기' : '대본 붙여넣기';
+  $('message').textContent = settings.script.trim() && !ready
     ? '등장인물을 찾지 못했어요. 이름과 대사 사이에 탭이나 공백 두 칸이 있어야 해요.\n예) 철수    지금 어디야?' : '';
-  if (!names.length) return;
+  if (!ready) return;
+  $('title').textContent = settings.title || '붙여넣은 대본';
+  $('summary').textContent = `대사 ${lines.length}개, 등장인물 ${names.length}명`;
   if (!names.includes(settings.me)) settings.me = names[0];
-  $('me').replaceChildren(...names.map(n => new Option(n, n)));
-  $('me').value = settings.me;
-  $('roles').replaceChildren(...names.filter(n => n !== settings.me).map(renderRole));
+  const renderRoles = () => $('roles').replaceChildren(...names.filter(n => n !== settings.me).map(renderRole));
+  $('me').replaceChildren(choices('내 역할', names.map(n => [n, n, counts[n]]), settings.me, n => { settings.me = n; renderRoles(); save(); }));
+  renderRoles();
   save();
 }
 
@@ -240,8 +358,9 @@ function renderLines() {
   $('lines').replaceChildren(...items.map((item, i) => {
     const el = document.createElement(item.type === 'line' ? 'button' : 'p');
     if (item.type === 'note') {
-      el.className = 'dim';
-      el.textContent = item.text;
+      const scene = item.text.startsWith('#');
+      el.className = scene ? 'scene' : 'note';
+      el.textContent = scene ? item.text.replace(/^#+\s*/, '') : item.text;
       return el;
     }
     el.className = isMine(item) ? 'line me' : 'line';
@@ -249,14 +368,14 @@ function renderLines() {
     who.textContent = item.label + (isMine(item) ? ' (나)' : '');
     el.append(who, ...item.text.split(/([(（][^)）]*[)）])/).map(piece => {
       const span = document.createElement('span');
-      if (/^[(（]/.test(piece)) span.className = 'dim';
+      if (/^[(（]/.test(piece)) span.className = 'stage';
       span.textContent = piece;
       return span;
     }));
     if (isMine(item)) {
       const hint = document.createElement('span');
       hint.className = 'hint';
-      hint.textContent = '눌러서 대사 보기';
+      hint.append(icon('eye'), '눌러서 대사 보기');
       el.append(hint);
     }
     el.onclick = () => { if (el.classList.contains('covered')) el.classList.remove('covered'); else go(i); };
@@ -294,12 +413,15 @@ function listen() {
   const began = performance.now();
   let last = began;
   mic?.context.resume();
+  $('meter').hidden = false;
   listening = setInterval(() => {
     const now = performance.now();
     if (!mic?.stream || now - began < 200) { last = now; return; } // 상대역 소리의 끝자락은 흘려보낸다.
     mic.analyser.getFloatTimeDomainData(samples);
-    const state = hear(Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length), now - last);
+    const level = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
+    const state = hear(level, now - last);
     last = now;
+    $('meter').style.setProperty('--level', Math.min(1, Math.sqrt(level) * 2));
     if (state === 'speaking') $('status').textContent = '내 목소리를 듣고 있어요';
     if (state === 'done') go(findLine(index + 1, 1));
   }, 50);
@@ -321,14 +443,29 @@ function findLine(from, step, test = () => true) {
   return -1;
 }
 
+/** 몇 번째 대사인지와 누구 차례인지를 화면에 나타낸다. */
+function showProgress(i) {
+  const lines = items.filter(item => item.type === 'line');
+  const at = i < 0 ? lines.length : lines.indexOf(items[i]) + 1;
+  $('progress').max = lines.length;
+  $('progress').value = at;
+  $('count').textContent = `${at} / ${lines.length}`;
+  $('practice').className = i < 0 ? '' : isMine(items[i]) ? 'mine' : 'partner';
+}
+
 /** i번째 대사로 간다. 상대 대사면 읽고 자동으로 넘어가고, 내 대사면 기다린다. */
 function go(i) {
   stop();
   const mine = turn;
   index = i;
   $('lines').querySelector('[aria-current]')?.removeAttribute('aria-current');
-  // 아직 안 한 내 대사만 가린다.
-  items.forEach((other, n) => $('lines').children[n].classList.toggle('covered', i >= 0 && n >= i && other.type === 'line' && isMine(other)));
+  // 아직 안 한 내 대사만 가리고, 지나간 대사는 흐리게 한다.
+  items.forEach((other, n) => {
+    const { classList } = $('lines').children[n];
+    classList.toggle('covered', i >= 0 && n >= i && other.type === 'line' && isMine(other));
+    classList.toggle('past', i >= 0 && n < i);
+  });
+  showProgress(i);
   $('next').textContent = i < 0 ? '처음부터 다시' : '대사 끝! 다음';
   if (i < 0) { closeMic(); $('status').textContent = '연습 끝! 수고했어요.'; return; }
   if (settings.mic) openMic();
@@ -355,7 +492,7 @@ async function keepAwake() {
 }
 
 $('script').value = settings.script;
-$('script').oninput = () => { settings.script = $('script').value; renderSetup(); };
+$('script').oninput = () => { settings.script = $('script').value; settings.title = ''; renderSetup(); };
 $('file').onchange = async () => {
   const file = $('file').files[0];
   if (!file) return;
@@ -364,21 +501,25 @@ $('file').onchange = async () => {
     const text = await readDocument(await file.arrayBuffer(), document.baseURI);
     if (file !== $('file').files[0]) return; // 그사이 다른 파일을 골랐다.
     settings.script = $('script').value = text;
+    settings.title = file.name.normalize().replace(/\.[^.]+$/, '');
     renderSetup();
+    $('editor').open = $('cast').hidden;
   } catch (error) {
-    $('message').textContent = error.userMessage || '이 파일을 읽지 못했어요. 파일을 연 다음 글을 복사해서 아래에 붙여넣어 주세요.';
+    $('message').textContent = error.userMessage || '이 파일을 읽지 못했어요. 파일을 연 다음 글을 복사해서 붙여넣어 주세요.';
   }
 };
-$('me').onchange = () => { settings.me = $('me').value; renderSetup(); };
 $('mic').checked = settings.mic;
-$('mic').onchange = () => { settings.mic = $('mic').checked; save(); };
-$('wait').value = settings.wait;
-$('wait').onchange = () => { settings.wait = Number($('wait').value); save(); };
+const waits = choices('기다리는 시간', [[1000, '1초'], [1500, '1.5초'], [2000, '2초'], [3000, '3초']], settings.wait, ms => { settings.wait = ms; save(); });
+waits.disabled = !settings.mic;
+$('wait').append(waits);
+$('mic').onchange = () => { settings.mic = $('mic').checked; waits.disabled = !settings.mic; save(); };
 $('start').onclick = async () => {
   stop();
   $('setup').hidden = true;
   $('practice').hidden = false;
+  $('next').textContent = '대사 끝! 다음';
   renderLines();
+  scrollTo(0, 0);
   keepAwake();
   micError = '';
   if (settings.mic) {
@@ -396,6 +537,7 @@ $('exit').onclick = () => {
   wakeLock?.release();
   $('practice').hidden = true;
   $('setup').hidden = false;
+  scrollTo(0, 0);
 };
 $('next').onclick = () => go(findLine(index + 1, 1));
 $('prev').onclick = () => {
@@ -409,6 +551,7 @@ $('again').onclick = () => {
 document.addEventListener('visibilitychange', keepAwake);
 synth?.addEventListener?.('voiceschanged', () => { if ($('practice').hidden) renderSetup(); });
 renderSetup();
+$('editor').open = $('cast').hidden && !!settings.script;
 </script>
 </body>
 </html>
