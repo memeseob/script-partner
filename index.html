@@ -43,8 +43,8 @@ p.dim { margin: 14px 12px; font-size: 15px; }
 <body>
 <main id="setup">
   <h1>대본 상대역</h1>
-  <label for="file">워드 파일(.docx) 열기</label><br>
-  <input type="file" id="file" accept=".docx">
+  <label for="file">대본 파일 열기 (한글, PDF, 워드, 텍스트)</label><br>
+  <input type="file" id="file">
   <label for="script">또는 대본 붙여넣기</label>
   <textarea id="script" spellcheck="false"></textarea>
   <p id="message" role="status"></p>
@@ -73,21 +73,33 @@ function parseScript(text) {
   let current = null;
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();
-    if (!line) continue;
-    const named = raw.match(/^([^\s#(（][^\t]{0,14}?)(?: *\t\s*| {2,})(\S.*)$/);
-    if (line.startsWith('#')) {
-      items.push({ type: 'note', text: line });
-      current = null;
-    } else if (named) {
-      const name = named[1].replace(/\s*na\.?$/i, '') || named[1];
-      current = { type: 'line', name, narration: name !== named[1], text: named[2].trim() };
+    if (!line || /^- *\d+ *-$/.test(line)) continue; // PDF 쪽 번호는 버린다.
+    const named = raw.match(/^([^\s#(（\-*>\[][^\t/]{0,14}?)(?: *\t\s*| {2,})(\S.*)$/);
+    if (named) {
+      const label = named[1].trim();
+      current = { type: 'line', label, names: [roleName(label)], text: named[2].trim() };
       items.push(current);
-    } else if (/^\s/.test(raw) && current) {
+    } else if (/^\s/.test(raw) && current && !line.startsWith('#')) {
       current.text += ' ' + line;
     } else {
       items.push({ type: 'note', text: line });
       current = null;
     }
+  }
+  return splitJoint(items);
+}
+
+/** "철수off", "영희na."처럼 표시가 붙은 이름에서 인물 이름만 남긴다. */
+function roleName(label) {
+  return label.replace(/\s*\(?(?:na|off)\)?[.,:]*$/i, '').replace(/\s*[.,:]+$/, '') || label;
+}
+
+/** "철수,영희"은 두 사람이 함께 하는 대사로 바꾼다. 따로 나온 적 없는 이름("알바1,2")은 그대로 둔다. */
+function splitJoint(items) {
+  const known = new Set(items.filter(i => i.type === 'line').map(i => i.names[0]));
+  for (const item of items) {
+    const parts = item.type === 'line' ? item.names[0].split(/\s*,\s*/) : [];
+    if (parts.length > 1 && parts.every(p => known.has(p))) item.names = parts;
   }
   return items;
 }
@@ -109,28 +121,8 @@ function pickVoice(voices, gender, chosenURI) {
   const other = voices.find(v => !MALE.test(v.name)) || voices[0] || null;
   return { voice: other, pitch: gender === 'male' ? 0.5 : 1 };
 }
-
-/** docx(zip) 안의 파일 하나를 글로 꺼낸다. */
-async function unzipText(buffer, wanted) {
-  const view = new DataView(buffer);
-  let end = buffer.byteLength - 22;
-  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
-  if (end < 0) throw new Error('not a zip');
-  let at = view.getUint32(end + 16, true);
-  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
-    const nameLength = view.getUint16(at + 28, true);
-    if (new TextDecoder().decode(new Uint8Array(buffer, at + 46, nameLength)) === wanted) {
-      const local = view.getUint32(at + 42, true);
-      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-      const data = new Blob([new Uint8Array(buffer, start, view.getUint32(at + 20, true))]);
-      if (view.getUint16(at + 10, true) === 0) return data.text();
-      return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
-    }
-    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
-  }
-  throw new Error('missing ' + wanted);
-}
 </script>
+<script src="readers.js"></script>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -139,18 +131,11 @@ const saved = JSON.parse(localStorage.getItem('rehearsal') || '{}');
 const settings = { script: '', me: '', roles: {}, ...saved };
 let items = [], index = -1, turn = 0, timer = 0, speaking = null, wakeLock = null;
 
+const isMine = item => item.names.includes(settings.me);
 const save = () => localStorage.setItem('rehearsal', JSON.stringify(settings));
 // Android는 ko_KR, iPhone은 ko-KR로 준다.
 const koreanVoices = () => (synth ? synth.getVoices() : []).filter(v => /^ko/i.test(v.lang));
 const roleOf = name => (settings.roles[name] ??= { gender: 'female', voice: '' });
-
-/** 워드 문서의 문단을 탭과 줄바꿈을 살려 글로 바꾼다. */
-async function readDocx(file) {
-  const xml = new DOMParser().parseFromString(await unzipText(await file.arrayBuffer(), 'word/document.xml'), 'text/xml');
-  const part = { t: n => n.textContent, tab: () => '\t', br: () => '\n' };
-  return [...xml.getElementsByTagName('w:p')].map(p => [...p.getElementsByTagName('*')]
-    .filter(n => n.parentNode.localName === 'r' && part[n.localName]).map(n => part[n.localName](n)).join('')).join('\n');
-}
 
 /** 한 대사를 읽고, 끝나면 done을 부른다. */
 function speak(text, name, done) {
@@ -212,7 +197,7 @@ function renderRole(name) {
 
 function renderSetup() {
   items = parseScript(settings.script);
-  const names = [...new Set(items.filter(i => i.type === 'line').map(i => i.name))];
+  const names = [...new Set(items.filter(i => i.type === 'line').flatMap(i => i.names))];
   $('cast').hidden = !names.length;
   $('message').textContent = settings.script.trim() && !names.length
     ? '등장인물을 찾지 못했어요. 이름과 대사 사이에 탭이나 공백 두 칸이 있어야 해요.\n예) 철수    지금 어디야?' : '';
@@ -232,9 +217,9 @@ function renderLines() {
       el.textContent = item.text;
       return el;
     }
-    el.className = item.name === settings.me ? 'line me' : 'line';
+    el.className = isMine(item) ? 'line me' : 'line';
     const who = document.createElement('b');
-    who.textContent = item.name + (item.name === settings.me ? ' (나)' : '') + (item.narration ? ' · 내레이션' : '');
+    who.textContent = item.label + (isMine(item) ? ' (나)' : '');
     el.append(who, ...item.text.split(/([(（][^)）]*[)）])/).map(piece => {
       const span = document.createElement('span');
       if (/^[(（]/.test(piece)) span.className = 'dim';
@@ -265,8 +250,8 @@ function go(i) {
   const item = items[i], el = $('lines').children[i];
   el.setAttribute('aria-current', 'true');
   el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  if (item.name === settings.me) { $('status').textContent = '내 차례예요'; return; }
-  $('status').textContent = `${item.name} 차례`;
+  if (isMine(item)) { $('status').textContent = '내 차례예요'; return; }
+  $('status').textContent = `${item.label} 차례`;
   $('next').textContent = '건너뛰기';
   const done = error => {
     if (mine !== turn) return;
@@ -274,7 +259,7 @@ function go(i) {
     else go(findLine(i + 1, 1));
   };
   const text = spokenText(item.text);
-  if (text) speak(text, item.name, done);
+  if (text) speak(text, item.names[0], done);
   else timer = setTimeout(done, 1000);
 }
 
@@ -289,11 +274,14 @@ $('script').oninput = () => { settings.script = $('script').value; renderSetup()
 $('file').onchange = async () => {
   const file = $('file').files[0];
   if (!file) return;
+  $('message').textContent = '대본을 읽는 중이에요…';
   try {
-    settings.script = $('script').value = await readDocx(file);
+    const text = await readDocument(await file.arrayBuffer(), document.baseURI);
+    if (file !== $('file').files[0]) return; // 그사이 다른 파일을 골랐다.
+    settings.script = $('script').value = text;
     renderSetup();
-  } catch {
-    $('message').textContent = '이 파일을 읽지 못했어요. 워드(.docx) 파일인지 확인하거나 대본을 붙여넣어 주세요.';
+  } catch (error) {
+    $('message').textContent = error.userMessage || '이 파일을 읽지 못했어요. 파일을 연 다음 글을 복사해서 아래에 붙여넣어 주세요.';
   }
 };
 $('me').onchange = () => { settings.me = $('me').value; renderSetup(); };
@@ -316,7 +304,7 @@ $('prev').onclick = () => {
   go(before < 0 ? findLine(0, 1) : before);
 };
 $('again').onclick = () => {
-  const cue = findLine(index < 0 ? items.length - 1 : index, -1, item => item.name !== settings.me);
+  const cue = findLine(index < 0 ? items.length - 1 : index, -1, item => !isMine(item));
   if (cue >= 0) go(cue);
 };
 document.addEventListener('visibilitychange', keepAwake);

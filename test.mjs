@@ -3,18 +3,38 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const logic = html.match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
-const { parseScript, spokenText, pickVoice } = new Function(logic + '; return { parseScript, spokenText, pickVoice };')();
+const readers = readFileSync(new URL('./readers.js', import.meta.url), 'utf8');
+const { parseScript, spokenText, pickVoice, hwpParagraph, pdfLines, readDocument } = new Function(
+  logic + readers + '; return { parseScript, spokenText, pickVoice, hwpParagraph, pdfLines, readDocument };')();
 
-const line = (name, text, narration = false) => ({ type: 'line', name, narration, text });
+const line = (label, text, ...names) => ({ type: 'line', label, names: names.length ? names : [label], text });
 const note = text => ({ type: 'note', text });
 assert.deepEqual(parseScript([
   '제목 – 시험용 대본', '', '# 주방', '철수\t\t이거 뭐야??', '영희\t\t새로 샀어 ', '\t\t어때?', '철수na.\t\t그날이었다.', '',
   '\t\t비가 왔다.', '영희    공백으로 나눈 대사', '# 거실', '\t\t들여쓴 설명', '끝 ',
 ].join('\r\n')), [
   note('제목 – 시험용 대본'), note('# 주방'), line('철수', '이거 뭐야??'), line('영희', '새로 샀어 어때?'),
-  line('철수', '그날이었다. 비가 왔다.', true), line('영희', '공백으로 나눈 대사'), note('# 거실'), note('들여쓴 설명'), note('끝'),
+  line('철수na.', '그날이었다. 비가 왔다.', '철수'), line('영희', '공백으로 나눈 대사'), note('# 거실'), note('들여쓴 설명'), note('끝'),
 ]);
 assert.deepEqual(parseScript(''), []);
+assert.deepEqual(parseScript('철수off\t야\n영희(off)\t왜\n영희:\t응\n철수,영희\t와\n알바1,2\t네\n- 3 -\n\t\t네네\n-> 철수\t나간다\n특집 / 1편\t설명'), [
+  line('철수off', '야', '철수'), line('영희(off)', '왜', '영희'), line('영희:', '응', '영희'), line('철수,영희', '와', '철수', '영희'),
+  line('알바1,2', '네 네네'), note('-> 철수\t나간다'), note('특집 / 1편\t설명'),
+]);
+
+const codes = [0xcca0, 9, 0, 0, 0, 0, 0, 0, 9, 0xc57c, 2, 0, 0, 0, 0, 0, 0, 2, 0x21, 13];
+assert.equal(hwpParagraph(new DataView(new Uint16Array(codes).buffer)), '철\t야!');
+
+const word = (str, x, y, width) => ({ str, width, height: 10, transform: [10, 0, 0, 10, x, y] });
+assert.equal(pdfLines([[word('철수', 85, 700, 20), word('이거', 165, 700, 20), word('뭐야', 189, 700, 20), word('영희', 85, 680, 20),
+  word('응', 165, 680, 10), word('이어서', 165, 660, 30), word('아주긴이름off', 85, 640, 72), word('야', 165, 640, 10)]]),
+'철수\t이거 뭐야\n영희\t응\n\t이어서\n아주긴이름off\t야');
+
+const bytes = (...b) => new Uint8Array(b).buffer;
+assert.equal(await readDocument(new TextEncoder().encode('철수\t야').buffer), '철수\t야');
+assert.equal(await readDocument(bytes(0xc3, 0xb6, 0xbc, 0xf6)), '철수'); // 옛 메모장(EUC-KR)
+await assert.rejects(readDocument(bytes(1, 0, 2, 0)), /읽을 수 없는/);
+await assert.rejects(readDocument(bytes(32)), /글자가 없어요/);
 
 assert.equal(spokenText('(손 씻으며) 돌려줘!'), '돌려줘!');
 assert.equal(spokenText('와 (먹는) 대박'), '와 대박');
