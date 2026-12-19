@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>대본 상대역</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f6f5f2, #17181b); --card: light-dark(#fff, #232529);
+  --text: light-dark(#1d1e20, #efeeea); --dim: light-dark(#65676c, #a3a6ad); --line: light-dark(#d9d7d1, #3b3e44);
+  --me: light-dark(#b8401c, #ff9a76); --accent: light-dark(#1d1e20, #efeeea); --on-accent: light-dark(#fff, #17181b); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0 auto; max-width: 640px; padding: 20px 16px; background: var(--bg); color: var(--text);
+  font: 17px/1.55 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+h1 { font-size: 24px; margin: 0 0 16px; }
+h2 { font-size: 17px; margin: 28px 0 8px; }
+textarea { width: 100%; height: 180px; padding: 12px; }
+button, select, textarea { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+button, select { min-height: 48px; padding: 8px 14px; }
+select { max-width: 100%; }
+:focus-visible { outline: 3px solid var(--me); outline-offset: 2px; }
+.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+#start { width: 100%; margin-top: 28px; }
+input[type=file] { font: inherit; max-width: 100%; margin-bottom: 12px; }
+.role { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.role b { flex: 1 1 100%; }
+#message { color: var(--me); white-space: pre-wrap; }
+#practice { padding-bottom: 45vh; }
+.line { display: block; width: 100%; text-align: left; background: none; border: 2px solid transparent; padding: 8px 12px; margin: 4px 0; }
+.line b { display: block; font-size: 14px; color: var(--dim); }
+.line.me b { color: var(--me); }
+.line[aria-current] { background: var(--card); border-color: var(--text); font-size: 21px; }
+.line.me[aria-current] { border-color: var(--me); }
+.dim { color: var(--dim); }
+p.dim { margin: 14px 12px; font-size: 15px; }
+#bar { position: fixed; inset: auto 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+#bar > div { display: flex; gap: 8px; max-width: 608px; margin: auto; }
+#bar button { flex: 1; }
+#status { justify-content: center; padding-bottom: 8px; }
+#next { min-height: 72px; font-size: 20px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<main id="setup">
+  <h1>대본 상대역</h1>
+  <label for="file">워드 파일(.docx) 열기</label><br>
+  <input type="file" id="file" accept=".docx">
+  <label for="script">또는 대본 붙여넣기</label>
+  <textarea id="script" spellcheck="false"></textarea>
+  <p id="message" role="status"></p>
+  <div id="cast" hidden>
+    <h2><label for="me">내 역할</label></h2>
+    <select id="me"></select>
+    <h2>상대역 목소리</h2>
+    <div id="roles"></div>
+    <button id="start" class="main">연습 시작</button>
+  </div>
+</main>
+<main id="practice" hidden>
+  <button id="exit">대본·역할 바꾸기</button>
+  <div id="lines"></div>
+  <div id="bar">
+    <div id="status" role="status"></div>
+    <div><button id="next" class="main">대사 끝! 다음</button></div>
+    <div><button id="prev">이전</button><button id="again">다시 듣기</button></div>
+  </div>
+</main>
+
+<script id="logic">
+/** 대본 글을 장면·메모·대사 목록으로 나눈다. */
+function parseScript(text) {
+  const items = [];
+  let current = null;
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const named = raw.match(/^([^\s#(（][^\t]{0,14}?)(?: *\t\s*| {2,})(\S.*)$/);
+    if (line.startsWith('#')) {
+      items.push({ type: 'note', text: line });
+      current = null;
+    } else if (named) {
+      const name = named[1].replace(/\s*na\.?$/i, '') || named[1];
+      current = { type: 'line', name, narration: name !== named[1], text: named[2].trim() };
+      items.push(current);
+    } else if (/^\s/.test(raw) && current) {
+      current.text += ' ' + line;
+    } else {
+      items.push({ type: 'note', text: line });
+      current = null;
+    }
+  }
+  return items;
+}
+
+/** 소리 내어 읽을 글만 남긴다. 읽을 게 없으면 빈 글. */
+function spokenText(text) {
+  const spoken = text.replace(/[(（][^)）]*[)）]/g, ' ').replace(/[ㄱ-ㅎㅏ-ㅣ]+/g, '').replace(/\s+/g, ' ').trim();
+  return /[가-힣a-z0-9]/i.test(spoken) ? spoken : '';
+}
+
+const MALE = /minsu|injoon|hyunsu|eddy|reed|rocko|grandpa|민수|인준|현수|에디|리드|로코|할아버지|\bmale|남성|남자/i;
+
+/** 인물 설정에 맞는 음성과 높낮이를 고른다. */
+function pickVoice(voices, gender, chosenURI) {
+  const chosen = voices.find(v => v.voiceURI === chosenURI);
+  if (chosen) return { voice: chosen, pitch: 1 };
+  const male = voices.find(v => MALE.test(v.name));
+  if (gender === 'male' && male) return { voice: male, pitch: 1 };
+  const other = voices.find(v => !MALE.test(v.name)) || voices[0] || null;
+  return { voice: other, pitch: gender === 'male' ? 0.5 : 1 };
+}
+
+/** docx(zip) 안의 파일 하나를 글로 꺼낸다. */
+async function unzipText(buffer, wanted) {
+  const view = new DataView(buffer);
+  let end = buffer.byteLength - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('not a zip');
+  let at = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+    const nameLength = view.getUint16(at + 28, true);
+    if (new TextDecoder().decode(new Uint8Array(buffer, at + 46, nameLength)) === wanted) {
+      const local = view.getUint32(at + 42, true);
+      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      const data = new Blob([new Uint8Array(buffer, start, view.getUint32(at + 20, true))]);
+      if (view.getUint16(at + 10, true) === 0) return data.text();
+      return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  throw new Error('missing ' + wanted);
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+const saved = JSON.parse(localStorage.getItem('rehearsal') || '{}');
+const settings = { script: '', me: '', roles: {}, ...saved };
+let items = [], index = -1, turn = 0, timer = 0, speaking = null, wakeLock = null;
+
+const save = () => localStorage.setItem('rehearsal', JSON.stringify(settings));
+// Android는 ko_KR, iPhone은 ko-KR로 준다.
+const koreanVoices = () => (synth ? synth.getVoices() : []).filter(v => /^ko/i.test(v.lang));
+const roleOf = name => (settings.roles[name] ??= { gender: 'female', voice: '' });
+
+/** 워드 문서의 문단을 탭과 줄바꿈을 살려 글로 바꾼다. */
+async function readDocx(file) {
+  const xml = new DOMParser().parseFromString(await unzipText(await file.arrayBuffer(), 'word/document.xml'), 'text/xml');
+  const part = { t: n => n.textContent, tab: () => '\t', br: () => '\n' };
+  return [...xml.getElementsByTagName('w:p')].map(p => [...p.getElementsByTagName('*')]
+    .filter(n => n.parentNode.localName === 'r' && part[n.localName]).map(n => part[n.localName](n)).join('')).join('\n');
+}
+
+/** 한 대사를 읽고, 끝나면 done을 부른다. */
+function speak(text, name, done) {
+  if (!synth) return done('이 브라우저는 음성 읽기를 지원하지 않아요. Safari나 Chrome으로 열어 주세요.');
+  if (synth.getVoices().length && !koreanVoices().length) return done('폰에 한국어 음성이 없어요. 폰 설정에서 한국어 음성을 받아 주세요.');
+  const role = roleOf(name);
+  const { voice, pitch } = pickVoice(koreanVoices(), role.gender, role.voice);
+  speaking = new SpeechSynthesisUtterance(text); // 전역에 잡아 두지 않으면 끝남 신호가 사라지는 브라우저가 있다.
+  speaking.lang = 'ko-KR';
+  if (voice) speaking.voice = voice;
+  speaking.pitch = pitch;
+  speaking.onend = () => done();
+  speaking.onerror = e => done(`음성을 재생하지 못했어요 (${e.error}).`);
+  synth.speak(speaking);
+}
+
+function stop() {
+  turn++;
+  clearTimeout(timer);
+  synth?.cancel();
+}
+
+function option(select, value, label) {
+  select.add(new Option(label, value));
+}
+
+function renderRole(name) {
+  const role = roleOf(name);
+  const row = document.createElement('div');
+  row.className = 'role';
+  const title = document.createElement('b');
+  title.textContent = name;
+  const gender = document.createElement('select');
+  gender.setAttribute('aria-label', `${name} 성별`);
+  option(gender, 'female', '여자');
+  option(gender, 'male', '남자');
+  gender.value = role.gender;
+  gender.onchange = () => { role.gender = gender.value; save(); };
+  const test = document.createElement('button');
+  test.textContent = '들어보기';
+  test.onclick = () => {
+    stop();
+    const mine = turn;
+    speak(`안녕하세요, ${name}입니다.`, name, error => { if (mine === turn) $('message').textContent = error || ''; });
+  };
+  row.append(title, gender, test);
+  const voices = koreanVoices();
+  if (voices.length > 1) {
+    const voice = document.createElement('select');
+    voice.setAttribute('aria-label', `${name} 목소리`);
+    option(voice, '', '목소리 자동');
+    voices.forEach((v, i) => option(voice, v.voiceURI, `${i + 1}. ${v.name}`));
+    voice.value = voices.some(v => v.voiceURI === role.voice) ? role.voice : '';
+    voice.onchange = () => { role.voice = voice.value; save(); };
+    row.insertBefore(voice, test);
+  }
+  return row;
+}
+
+function renderSetup() {
+  items = parseScript(settings.script);
+  const names = [...new Set(items.filter(i => i.type === 'line').map(i => i.name))];
+  $('cast').hidden = !names.length;
+  $('message').textContent = settings.script.trim() && !names.length
+    ? '등장인물을 찾지 못했어요. 이름과 대사 사이에 탭이나 공백 두 칸이 있어야 해요.\n예) 철수    지금 어디야?' : '';
+  if (!names.length) return;
+  if (!names.includes(settings.me)) settings.me = names[0];
+  $('me').replaceChildren(...names.map(n => new Option(n, n)));
+  $('me').value = settings.me;
+  $('roles').replaceChildren(...names.filter(n => n !== settings.me).map(renderRole));
+  save();
+}
+
+function renderLines() {
+  $('lines').replaceChildren(...items.map((item, i) => {
+    const el = document.createElement(item.type === 'line' ? 'button' : 'p');
+    if (item.type === 'note') {
+      el.className = 'dim';
+      el.textContent = item.text;
+      return el;
+    }
+    el.className = item.name === settings.me ? 'line me' : 'line';
+    const who = document.createElement('b');
+    who.textContent = item.name + (item.name === settings.me ? ' (나)' : '') + (item.narration ? ' · 내레이션' : '');
+    el.append(who, ...item.text.split(/([(（][^)）]*[)）])/).map(piece => {
+      const span = document.createElement('span');
+      if (/^[(（]/.test(piece)) span.className = 'dim';
+      span.textContent = piece;
+      return span;
+    }));
+    el.onclick = () => go(i);
+    return el;
+  }));
+}
+
+/** from에서 step 방향으로 조건에 맞는 첫 대사 위치. 없으면 -1. */
+function findLine(from, step, test = () => true) {
+  for (let i = from; i >= 0 && i < items.length; i += step) {
+    if (items[i].type === 'line' && test(items[i])) return i;
+  }
+  return -1;
+}
+
+/** i번째 대사로 간다. 상대 대사면 읽고 자동으로 넘어가고, 내 대사면 기다린다. */
+function go(i) {
+  stop();
+  const mine = turn;
+  index = i;
+  $('lines').querySelector('[aria-current]')?.removeAttribute('aria-current');
+  $('next').textContent = i < 0 ? '처음부터 다시' : '대사 끝! 다음';
+  if (i < 0) { $('status').textContent = '연습 끝! 수고했어요.'; return; }
+  const item = items[i], el = $('lines').children[i];
+  el.setAttribute('aria-current', 'true');
+  el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (item.name === settings.me) { $('status').textContent = '내 차례예요'; return; }
+  $('status').textContent = `${item.name} 차례`;
+  $('next').textContent = '건너뛰기';
+  const done = error => {
+    if (mine !== turn) return;
+    if (error) $('status').textContent = error;
+    else go(findLine(i + 1, 1));
+  };
+  const text = spokenText(item.text);
+  if (text) speak(text, item.name, done);
+  else timer = setTimeout(done, 1000);
+}
+
+/** 내 대사를 하는 동안 폰 화면이 꺼지지 않게 한다. */
+async function keepAwake() {
+  if ($('practice').hidden || document.hidden) return;
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* 절전 모드면 거절된다. 연습에는 지장 없다. */ }
+}
+
+$('script').value = settings.script;
+$('script').oninput = () => { settings.script = $('script').value; renderSetup(); };
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  try {
+    settings.script = $('script').value = await readDocx(file);
+    renderSetup();
+  } catch {
+    $('message').textContent = '이 파일을 읽지 못했어요. 워드(.docx) 파일인지 확인하거나 대본을 붙여넣어 주세요.';
+  }
+};
+$('me').onchange = () => { settings.me = $('me').value; renderSetup(); };
+$('start').onclick = () => {
+  $('setup').hidden = true;
+  $('practice').hidden = false;
+  renderLines();
+  keepAwake();
+  go(findLine(0, 1));
+};
+$('exit').onclick = () => {
+  stop();
+  wakeLock?.release();
+  $('practice').hidden = true;
+  $('setup').hidden = false;
+};
+$('next').onclick = () => go(findLine(index + 1, 1));
+$('prev').onclick = () => {
+  const before = findLine((index < 0 ? items.length : index) - 1, -1);
+  go(before < 0 ? findLine(0, 1) : before);
+};
+$('again').onclick = () => {
+  const cue = findLine(index < 0 ? items.length - 1 : index, -1, item => item.name !== settings.me);
+  if (cue >= 0) go(cue);
+};
+document.addEventListener('visibilitychange', keepAwake);
+synth?.addEventListener?.('voiceschanged', () => { if ($('practice').hidden) renderSetup(); });
+renderSetup();
+</script>
+</body>
+</html>
